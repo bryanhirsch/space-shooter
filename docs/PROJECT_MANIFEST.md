@@ -119,7 +119,7 @@ Not yet decided; don't assume an answer:
 
 | Service | Purpose | Config |
 |---------|---------|--------|
-| git | Source control on the local machine | The project folder is not a git repository yet |
+| git | Source control on the local machine | Repository on the `main` branch, with no remote |
 | GitHub | Possible later home for the code | Only being considered; not set up |
 
 The game itself connects to nothing.

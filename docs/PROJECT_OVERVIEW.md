@@ -77,7 +77,7 @@ In the first version, all of this lives in memory and disappears when the game c
 
 ## 3. Potential SDLC Service Integrations
 
-- **Source control:** git, on the local machine. The project folder is not a git repository yet.
+- **Source control:** git, on the local machine. The project folder is a git repository on the `main` branch, with no remote.
 - **Considering for later:** GitHub
 - **Everything else** (issue tracking, CI/CD, hosting, observability, comms, analytics, auth): none in use and none planned. The game runs offline.
 
