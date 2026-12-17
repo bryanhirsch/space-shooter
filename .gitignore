@@ -8,3 +8,9 @@
 # Gas City
 .beads/*
 !.beads/identity.toml
+
+# Python
+__pycache__/
+
+# Task worktrees
+worktrees/
