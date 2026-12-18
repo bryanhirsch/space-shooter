@@ -13,18 +13,28 @@ FRAMES_PER_SECOND = 60
 # computer being busy, the game carries on from where it was instead of jumping.
 MAX_FRAME_SECONDS = 0.1
 
+# The wait for the next frame is taken in pieces this long. A computer can wake
+# a sleeping program late, and by more the longer the sleep it asked for: where
+# the tests run, a sleep of one frame took four frames, which made the game
+# jerky, while a sleep this short is at most a few milliseconds late.
+WAIT_PIECE_SECONDS = 0.001
+
 QUIT_KEYS = {Key.Q, Key.CTRL_C}
 START_KEYS = {Key.ENTER, Key.SPACE}
 
 
-def run(terminal, seed=None, speed=1):
+def run(terminal, seed=None, speed=1, controls=None, on_frame=None):
     """Show the start screen, then play until the player quits.
 
-    The other two arguments are for tests. The same seed always sends the same
+    The seed and the speed are for tests. The same seed always sends the same
     enemies, and a speed above 1 makes game time pass that many times faster,
     which reaches game over sooner.
+
+    The last two arguments are for the self-test. Its controls press the keys
+    by themselves, and after every frame is drawn it has on_frame called with
+    the game and the time the frame began.
     """
-    controls = Controls(sys.stdin.fileno())
+    controls = controls or Controls(sys.stdin.fileno())
     display = Display(terminal.write)
     game = Game(seed)
     started = False
@@ -65,8 +75,15 @@ def run(terminal, seed=None, speed=1):
         if display.too_small and started and game.state is State.PLAYING:
             # Nothing can be seen, so the game waits for a bigger window.
             _toggle_pause(game, controls)
+        if on_frame:
+            on_frame(game, began)
 
-        time.sleep(max(began + 1 / FRAMES_PER_SECOND - time.monotonic(), 0))
+        _wait_until(began + 1 / FRAMES_PER_SECOND)
+
+
+def _wait_until(due):
+    while (left := due - time.monotonic()) > 0:
+        time.sleep(min(left, WAIT_PIECE_SECONDS))
 
 
 def _toggle_pause(game, controls):

@@ -42,22 +42,6 @@ MIDDLE_SEED = 50
 SMALL_WINDOW = 10, 30, 240, 160
 SMALL_SIZE = WindowSize(columns=30, rows=10, cell_width=8, cell_height=16)
 
-# The game with time.sleep() replaced by watching the clock. A busy computer
-# can wake a sleeping program late, which would hide how fast the game can go.
-WAIT_BY_THE_CLOCK = """
-import time
-
-def wait(seconds):
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        pass
-
-time.sleep = wait
-
-from space_shooter.__main__ import main
-main(seed=1)
-"""
-
 EVERY_ENEMY = sprites.ENEMIES
 RIGHT_EDGE = FIELD_WIDTH - Ship.width / 2
 
@@ -392,7 +376,9 @@ class PlayTest(unittest.TestCase):
             play.quit(self)
 
     def test_frames_per_second(self):
-        with Play(["-c", WAIT_BY_THE_CLOCK]) as play:
+        # The game as it is, waits and all. A computer may wake a sleeping
+        # program late, and the game must keep its pace all the same.
+        with Play(seeded(1)) as play:
             self.start(play)
             play.send(SPACE)  # shots move in every frame
             self.wait_for(play, sprites.SHOT)

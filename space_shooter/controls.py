@@ -108,11 +108,22 @@ class Controls:
 
         Raises EOFError if the terminal has closed.
         """
+        return self.feed(self.read())
+
+    def read(self):
+        """Return the bytes that have arrived, which may be none, without waiting.
+
+        Raises EOFError if the terminal has closed.
+        """
         if not select.select([self._input], [], [], 0)[0]:
-            return []
+            return b""
         data = os.read(self._input, 4096)
         if not data:
             raise EOFError("the terminal has closed")
+        return data
+
+    def feed(self, data):
+        """Take bytes from the terminal, and return the key events they complete."""
         events = self._parser.feed(data)
         for key, kind in events:
             if kind is EventKind.RELEASE:
