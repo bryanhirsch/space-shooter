@@ -16,3 +16,13 @@ python3 -m space_shooter
 ```
 
 Press Q to quit.
+
+## See the art
+
+All the pictures are drawn by code in `space_shooter/sprites/`. To see them
+enlarged on one sheet, write a PNG file and open it:
+
+```bash
+python3 -m space_shooter.sprites --preview /tmp/space-shooter-art.png
+open /tmp/space-shooter-art.png
+```
