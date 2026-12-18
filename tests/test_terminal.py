@@ -10,17 +10,27 @@ from pty_helper import (
 )
 from space_shooter.terminal import is_ghostty
 
-READY = b"Press Q to quit"
+READY = b"Press ENTER to start"
+PLAYING = b"SCORE 0"
 
+# Key presses, as Ghostty sends them.
+ENTER, SPACE, RIGHT = b"\x1b[13u", b"\x1b[32u", b"\x1b[1;1:1C"
+
+# The real game, with an error forced once the ship has fired its first shot.
 CRASH_IN_GAME = """
-import space_shooter.__main__ as program
+import space_shooter.game as rules
+from space_shooter.__main__ import main
 
-def crash(terminal):
-    terminal.write(b"about to crash")
-    raise RuntimeError("forced error")
+update = rules.Game.update
 
-program.show_placeholder = crash
-program.main()
+def crash_after_first_shot(game, seconds, inputs):
+    events = update(game, seconds, inputs)
+    if game.shots:
+        raise RuntimeError("forced error")
+    return events
+
+rules.Game.update = crash_after_first_shot
+main()
 """
 
 RESTORE_TWICE = """
@@ -51,13 +61,21 @@ with terminal.Terminal():
 
 
 class RestoreTest(unittest.TestCase):
-    def quit_with(self, action):
-        """Start the program, quit it with the action, and check the terminal."""
+    def quit_with(self, action, playing=False):
+        """Start the program, quit it with the action, and check the terminal.
+
+        The action comes at the start screen, or in the middle of a game.
+        """
         with PtySession() as session:
             session.wait_for(READY)
             self.assertNotEqual(
                 session.settings(), session.settings_before, "raw mode never started"
             )
+            if playing:
+                session.send(ENTER)
+                session.wait_for(PLAYING)
+                session.send(RIGHT + SPACE)
+                session.collect_for(0.3)
             action(session)
             status = session.wait()
         assert_restored(self, session)
@@ -96,8 +114,24 @@ class RestoreTest(unittest.TestCase):
         status = self.quit_with(lambda s: s.signal(signal.SIGHUP))
         self.assertEqual(status, 128 + signal.SIGHUP)
 
+    def test_quitting_in_the_middle_of_a_game(self):
+        for name, action, status in (
+            ("Q", lambda s: s.send(b"\x1b[113u"), 0),
+            ("Ctrl+C", lambda s: s.send(b"\x1b[99;5u"), 0),
+            ("SIGINT", lambda s: s.signal(signal.SIGINT), 0),
+            ("SIGTERM", lambda s: s.signal(signal.SIGTERM), 128 + signal.SIGTERM),
+            ("SIGHUP", lambda s: s.signal(signal.SIGHUP), 128 + signal.SIGHUP),
+        ):
+            with self.subTest(name):
+                self.assertEqual(self.quit_with(action, playing=True), status)
+
     def test_exception_in_game(self):
         with PtySession(["-c", CRASH_IN_GAME]) as session:
+            session.wait_for(READY)
+            session.send(ENTER)
+            session.wait_for(PLAYING)
+            self.assertNotIn(b"forced error", session.output)
+            session.send(RIGHT + SPACE)
             status = session.wait()
         assert_restored(self, session)
         self.assertEqual(status, 1)

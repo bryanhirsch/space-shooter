@@ -5,6 +5,9 @@
         session.send(b"q")
         session.wait()
     session.output            # everything the program wrote, as bytes
+    session.wait_until(...)   # collect output until a condition is true
+    session.collect_for(0.5)  # collect output for half a second
+    session.resize(...)       # change the window's size
     session.settings_before   # terminal settings before it started
     session.settings()        # terminal settings now
 
@@ -35,16 +38,20 @@ UNDONE_BY = {
 }
 DELETE_IMAGES = b"\x1b_Ga=d,d=A,q=2\x1b\\"
 
+# The window's size: rows, columns, then width and height in pixels.
+WINDOW = 24, 80, 1280, 768
+
 
 class PtySession:
-    def __init__(self, args=("-m", "space_shooter"), env=GHOSTTY, timeout=10):
+    def __init__(
+        self, args=("-m", "space_shooter"), env=GHOSTTY, timeout=10, window=WINDOW
+    ):
         self.output = b""
         self._deadline = time.monotonic() + timeout
         # The slave end stays open here, so its settings can still be read
         # after the program has gone.
         self._master, self._slave = pty.openpty()
-        size = struct.pack("HHHH", 24, 80, 1280, 768)  # rows, columns, pixels
-        fcntl.ioctl(self._slave, termios.TIOCSWINSZ, size)
+        self.resize(*window)
         self.settings_before = self.settings()
         self._process = subprocess.Popen(
             [sys.executable, *args],
@@ -75,6 +82,10 @@ class PtySession:
             return self._final_settings
         return termios.tcgetattr(self._slave)
 
+    def resize(self, rows, columns, width, height):
+        size = struct.pack("HHHH", rows, columns, width, height)
+        fcntl.ioctl(self._slave, termios.TIOCSWINSZ, size)
+
     def send(self, data):
         os.write(self._master, data)
 
@@ -90,6 +101,20 @@ class PtySession:
                 )
             self._collect(0.05)
             self._check_deadline(f"waiting for {expected!r}")
+
+    def wait_until(self, condition, doing="waiting for a condition"):
+        """Collect output until the condition, a function, returns true."""
+        while not condition():
+            if self._process.poll() is not None and not self._collect(0):
+                raise AssertionError(f"program exited while {doing}: {self.output!r}")
+            self._collect(0.05)
+            self._check_deadline(doing)
+
+    def collect_for(self, seconds):
+        """Collect output for a length of time, whatever the program does."""
+        end = time.monotonic() + seconds
+        while (left := end - time.monotonic()) > 0:
+            self._collect(min(left, 0.05))
 
     def wait(self):
         """Collect output until the program exits, and return its exit status."""
